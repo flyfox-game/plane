@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="day">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="苍穹铸翼 · SKYFORGE — 纯 HTML、CSS、原生 JavaScript 与 Canvas 2D 打造的 3D 舰载空战与战机设计游戏。设计你的战机，从海上航母弹射起飞，穿越云层迎击敌机编队；内置探测雷达与自动寻敌引导，支持昼夜模式、三档难度、要害部位判定、独立命中 / 击落战绩与本地历史分享，零依赖离线即玩。">
+  <meta name="theme-color" content="#061626">
+  <title>苍穹铸翼 · SKYFORGE — 3D 舰载空战与战机设计</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23081729'/%3E%3Cpath d='M32 8l6 19 18 11-19-4-5 13-5-13-19 4 18-11z' fill='%23ff7b36'/%3E%3Ccircle cx='32' cy='31' r='3' fill='%23f8f1e2'/%3E%3C/svg%3E">
+  <script>
+    // 样式加载前恢复上次昼夜偏好，避免首屏闪烁
+    try {
+      var __skyPrefs = JSON.parse(localStorage.getItem('skyforge-prefs-v1') || '{}');
+      if (__skyPrefs.theme === 'night') document.documentElement.setAttribute('data-theme', 'night');
+    } catch (e) { /* localStorage 不可用时忽略 */ }
+  </script>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app" data-state="menu" data-phase="menu">
+    <canvas id="scene" role="img" aria-label="苍穹铸翼 3D 游戏画面：驾驶自设计战机从海上航母起飞，穿过云层与敌机编队进行 3D 空战。移动鼠标或方向键瞄准转向，左键或空格开火。"></canvas>
+    <div class="vignette" aria-hidden="true"></div>
+    <div class="speed-lines" id="speedLines" aria-hidden="true"></div>
+    <div class="hit-flash" id="hitFlash" aria-hidden="true"></div>
+    <div class="damage-flash" id="damageFlash" aria-hidden="true"></div>
+
+    <div id="floatLayer" class="float-layer" aria-hidden="true"></div>
+
+    <!-- 顶部导航条 -->
+    <header class="topbar">
+      <div class="brand" aria-label="苍穹铸翼 SKYFORGE">
+        <span class="brand__mark" aria-hidden="true">
+          <svg viewBox="0 0 40 40" focusable="false">
+            <path d="M20 3l4.2 11.6L36 22.4l-12.6-2.5L20 34l-3.4-14.1L4 22.4l11.8-7.8z" fill="currentColor"/>
+            <circle cx="20" cy="19.5" r="2.4" fill="#081729"/>
+          </svg>
+        </span>
+        <span class="brand__text">
+          <span class="brand__cn">苍穹铸翼</span>
+          <span class="brand__en">SKYFORGE</span>
+        </span>
+      </div>
+
+      <div class="top-actions">
+        <div class="theme-switch" role="group" aria-label="昼夜模式切换">
+          <button type="button" class="theme-opt is-active" id="themeDay" data-theme-choice="day" aria-pressed="true" title="切换到白昼模式 (N)">
+            <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+              <circle cx="8" cy="8" r="3" fill="none" stroke="currentColor" stroke-width="1.6"/>
+              <path d="M8 1v2M8 13v2M1 8h2M13 8h2M3.2 3.2l1.4 1.4M11.4 11.4l1.4 1.4M12.8 3.2l-1.4 1.4M4.6 11.4l-1.4 1.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            </svg>
+            <span>白昼</span>
+          </button>
+          <button type="button" class="theme-opt" id="themeNight" data-theme-choice="night" aria-pressed="false" title="切换到黑夜模式 (N)">
+            <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+              <path fill="currentColor" d="M13.4 10.2A5.7 5.7 0 0 1 5.8 2.6a5.8 5.8 0 1 0 7.6 7.6Z"/>
+            </svg>
+            <span>黑夜</span>
+          </button>
+        </div>
+        <button type="button" class="chip-btn" id="soundBtn" aria-pressed="true" aria-label="静音 / 恢复全部声音" title="静音 / 恢复全部声音 (M)">
+          <svg class="icon-sound-on" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path fill="currentColor" d="M2 5.6h2.3L7.6 3v10L4.3 10.4H2z"/>
+            <path d="M9.8 5.2a3.9 3.9 0 0 1 0 5.6M11.8 3.2a6.8 6.8 0 0 1 0 9.6" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          <svg class="icon-sound-off" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path fill="currentColor" d="M2 5.6h2.3L7.6 3v10L4.3 10.4H2z"/>
+            <path d="M10.2 5.8l4 4.4M14.2 5.8l-4 4.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <span id="soundLabel">音效 开</span>
+          <kbd class="chip-btn__key" aria-hidden="true">M</kbd>
+        </button>
+        <button type="button" class="chip-btn" id="pauseBtn" title="暂停 / 继续 (P)" aria-label="暂停游戏">
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <rect x="3.4" y="2.8" width="3.2" height="10.4" rx="0.8" fill="currentColor"/>
+            <rect x="9.4" y="2.8" width="3.2" height="10.4" rx="0.8" fill="currentColor"/>
+          </svg>
+          <span id="pauseLabel">暂停</span>
+        </button>
+        <button type="button" class="chip-btn" id="historyBtn" title="航迹档案：统计与分享历史战绩 (L)" aria-label="查看航迹档案">
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path fill="currentColor" d="M2.2 2.6c0-.5.4-.9.9-.9h9.8c.5 0 .9.4.9.9v9.2c0 .5-.4.9-.9.9H3.1a.9.9 0 0 1-.9-.9V2.6Zm2 1.6v1.5h7.6V4.2H4.2Zm0 3.2v1.5h4.8V7.4H4.2Zm0 3.1v1.4h6.2V10.5H4.2Z"/>
+          </svg>
+          <span>战绩</span>
+          <kbd class="chip-btn__key" aria-hidden="true">L</kbd>
+        </button>
+        <button type="button" class="chip-btn" id="helpBtn" title="操作说明：查看全部按键与规则 (H)" aria-label="打开操作说明" aria-haspopup="dialog">
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
+            <path d="M6.1 6.2a2 2 0 1 1 2.9 1.8c-.6.35-1 .8-1 1.5v.3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+            <circle cx="8" cy="11.7" r="0.9" fill="currentColor"/>
+          </svg>
+          <span>说明</span>
+          <kbd class="chip-btn__key" aria-hidden="true">H</kbd>
+        </button>
+        <a class="github-link" id="githubLink" href="https://github.com/flyfox-game/plane" target="_blank" rel="noopener noreferrer" aria-label="在 GitHub 查看本项目源码（https://github.com/flyfox-game/plane）" title="https://github.com/flyfox-game/plane">
+          <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+            <path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-2.92-.88-2.92-2.95 0-.66.23-1.2.61-1.63-.06-.15-.27-.76.06-1.58 0 0 .57-.18 1.87.7.54-.15 1.12-.23 1.7-.23.58 0 1.16.08 1.7.23 1.3-.88 1.87-.7 1.87-.7.33.82.12 1.43.06 1.58.38.43.61.97.61 1.63 0 2.08-1.15 2.75-2.92 2.95.3.26.56.76.56 1.54 0 1.11-.01 2.01-.01 2.29 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/>
+          </svg>
+          <span class="github-link__text">GitHub</span>
+        </a>
+      </div>
+    </header>
+
+    <!-- 游戏 HUD -->
+    <div class="hud" aria-label="飞行与战斗信息">
+      <!-- 左上：机体分数 -->
+      <section class="hud-score" id="hudScore" aria-label="本机分数">
+        <div class="hud-score__head">
+          <span class="hud-label">机体分数 <em>HULL SCORE</em></span>
+          <span class="hud-diff" id="hudDifficulty">中等 · VETERAN</span>
+        </div>
+        <div class="hud-score__main">
+          <strong id="scoreValue">100</strong>
+          <span class="hud-score__max">/ 100</span>
+          <span class="score-delta" id="scoreDelta" aria-hidden="true"></span>
+        </div>
+        <div class="score-pips" id="scorePips" aria-hidden="true"><i></i><i></i></div>
+        <p class="hud-score__note">飞行员 / 座舱 / 燃油系统 命中即结束<br>其他部位 −50 · 分数归零结束</p>
+      </section>
+
+      <!-- 左上第二块：独立命中 / 击落 -->
+      <section class="hud-log" aria-label="独立命中与击落统计">
+        <div class="hud-stat">
+          <span class="hud-label">命中 <em>HITS</em></span>
+          <strong id="hitsValue">0</strong>
+        </div>
+        <div class="hud-stat hud-stat--kills">
+          <span class="hud-label">击落 <em>KILLS</em></span>
+          <strong id="killsValue">0</strong>
+        </div>
+        <span class="hud-log__tag">独立记录</span>
+      </section>
+
+      <!-- 右上：阶段与敌机数量 -->
+      <section class="hud-sortie" aria-label="任务阶段与敌机数量">
+        <div class="hud-phase">
+          <span class="hud-label">任务阶段 <em>PHASE</em></span>
+          <strong id="phaseLabel">航母起飞</strong>
+        </div>
+        <div class="hud-enemy">
+          <div class="hud-enemy__head">
+            <span class="hud-label">敌机 <em>HOSTILES</em></span>
+            <span class="hud-enemy__count"><strong id="enemyLeft">0</strong><span id="enemyTotalLabel">/ 4</span></span>
+          </div>
+          <div class="enemy-pips" id="enemyPips" aria-hidden="true"></div>
+        </div>
+      </section>
+
+      <!-- 底部中央：探测雷达与敌机方位引导 -->
+      <section class="hud-radar" id="hudRadar" aria-label="探测系统与敌机方位引导">
+        <div class="radar-scope">
+          <canvas id="radarCanvas" width="272" height="272" role="img" aria-label="探测雷达：以本机机头朝上显示周围敌机的方位、距离与航向"></canvas>
+        </div>
+        <div class="radar-info">
+          <div class="radar-head">
+            <span class="hud-label">探测系统 <em>DETECTION</em></span>
+            <button type="button" id="findBtn" class="find-btn" title="一键自动寻找最近敌机，并转动炮口指向目标（F）" aria-label="一键寻敌：自动寻找并瞄准敌机（F）" aria-pressed="false"><span class="find-btn__icon" aria-hidden="true">◎</span><span id="findBtnLabel">一键寻敌 F</span></button>
+          </div>
+          <div class="radar-count"><strong id="radarContacts">0</strong><span>个敌机信号</span><em class="radar-range" id="radarRange">R 260m</em></div>
+          <div class="radar-guide" id="radarGuide">雷达扫描中…</div>
+          <div class="radar-bearing" id="radarBearing">保持航向</div>
+        </div>
+      </section>
+
+      <!-- 左下：飞行参数 -->
+      <section class="hud-flight" aria-label="飞行参数">
+        <div class="flight-reads">
+          <div><span>空速</span><strong id="speedValue">0</strong><em>km/h</em></div>
+          <div><span>高度</span><strong id="altValue">0</strong><em>m</em></div>
+          <div><span>航向</span><strong id="headingValue">000</strong><em>°</em></div>
+        </div>
+        <div class="hud-flight__foot">
+          <span class="hud-design" id="hudDesign">隼式 FALCON · 海隼蓝 AZURE</span>
+          <span class="hud-keys">
+            <span><kbd>鼠标</kbd>/<kbd>WASD</kbd>/方向键 瞄准转向</span>
+            <span><kbd>左键</kbd>/<kbd>空格</kbd> 开火 · <kbd>F</kbd> 一键寻敌</span>
+            <span><kbd>C</kbd> 眼镜蛇机动 · <kbd>P</kbd> 暂停</span>
+            <span><kbd>L</kbd> 战绩 · <kbd>N</kbd> 昼夜 · <kbd>M</kbd> 静音</span>
+          </span>
+        </div>
+      </section>
+
+      <!-- 右下：瞄准系统 -->
+      <section class="hud-aim" aria-label="瞄准系统">
+        <div class="hud-aim__head">
+          <span class="hud-label">瞄准系统 <em>AIM ASSIST</em></span>
+          <span class="aim-dot" id="aimDot"></span>
+        </div>
+        <strong id="lockState">搜索目标</strong>
+        <div class="hud-aim__row">
+          <span id="lockDistance">--- m</span>
+          <span class="hud-aim__hint">把准星移到敌机上自动锁定 · <b>◆</b> 为提前量</span>
+        </div>
+      </section>
+
+      <div id="incomingWarn" class="incoming-warn" role="status" aria-live="assertive">
+        <span class="incoming-warn__icon">!</span> 被敌机锁定 · 按 <kbd>C</kbd> 眼镜蛇机动规避
+      </div>
+
+      <!-- 眼镜蛇机动按钮 -->
+      <button type="button" id="cobraBtn" class="hud-cobra" title="眼镜蛇机动：急剧拉起机头并减速，中断敌方炮火锁定（C）" aria-label="眼镜蛇机动：规避敌方炮火锁定（C）">
+        <span class="hud-cobra__icon" aria-hidden="true">✦</span><span id="cobraBtnLabel">眼镜蛇机动</span><kbd>C</kbd>
+      </button>
+    </div>
+
+    <div id="alert" class="alert" role="status" aria-live="polite"></div>
+
+    <!-- 准星（DOM 叠加层，随瞄准点移动） -->
+    <div id="reticle" class="reticle" aria-hidden="true">
+      <i class="reticle__c tl"></i>
+      <i class="reticle__c tr"></i>
+      <i class="reticle__c bl"></i>
+      <i class="reticle__c br"></i>
+      <i class="reticle__ring"></i>
+      <i class="reticle__dot"></i>
+      <span class="reticle__label" id="reticleLabel">搜索目标</span>
+    </div>
+
+    <!-- 触屏开火 / 眼镜蛇机动按钮 -->
+    <div class="touch-controls" aria-label="触屏控制">
+      <button type="button" id="touchCobra" class="touch-fire touch-cobra" aria-label="眼镜蛇机动：规避敌方炮火锁定">
+        <span id="touchCobraLabel">眼镜蛇</span>
+      </button>
+      <button type="button" id="touchFire" class="touch-fire" aria-label="按住开火">
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3.2" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        <span>开火</span>
+      </button>
+    </div>
+
+    <!-- 主菜单 -->
+    <main id="screenMenu" class="screen screen-menu">
+      <section class="menu-hero">
+        <p class="eyebrow"><span>CARRIER-BORNE DOGFIGHT</span><i></i><span>舰载云上格斗</span></p>
+        <h1 class="hero-title">
+          <span class="hero-title__cn">苍穹铸翼</span>
+          <span class="hero-title__en">SKYFORGE</span>
+        </h1>
+        <p class="hero-sub">设计你的战机，从海上航母弹射起飞，穿过云层，在 3D 云上战场击落来袭编队。</p>
+        <ul class="hero-tags">
+          <li>3D 追尾视角</li>
+          <li>三档难度 · 4 / 8 / 12 架敌机</li>
+          <li>探测雷达 · 自动寻敌</li>
+          <li>要害判定 · 独立战绩</li>
+        </ul>
+        <div class="hero-links">
+          <button type="button" class="link-btn" id="menuHistoryBtn">查看航迹档案 <span>↗</span></button>
+          <span class="hero-links__sep">·</span>
+          <button type="button" class="link-btn" id="menuHelpBtn">操作说明 <span>H</span></button>
+          <span class="hero-links__sep">·</span>
+          <span id="menuRecordHint">尚无出航记录</span>
+        </div>
+      </section>
+
+      <aside class="menu-panel" aria-label="机库设计与出航设置">
+        <div class="panel-head">
+          <div>
+            <span class="panel-kicker">HANGAR / 机库设计</span>
+            <h2>设计你的战机</h2>
+          </div>
+          <span class="panel-code" id="designCode">F-01</span>
+        </div>
+
+        <div class="airframe-list" id="airframeList" role="radiogroup" aria-label="机体选择">
+          <button type="button" class="airframe-card is-active" data-airframe="falcon" role="radio" aria-checked="true">
+            <span class="airframe-card__top"><strong>隼式</strong><em>FALCON</em><span class="airframe-card__role">均衡多面手</span></span>
+            <span class="airframe-card__desc">切尖三角翼、下颌进气道与单垂尾布局，速度、机动与射速均衡，适合首次出航。</span>
+            <span class="airframe-card__stats">
+              <span><i>速度</i><b><u style="width:78%"></u></b><small>78</small></span>
+              <span><i>机动</i><b><u style="width:76%"></u></b><small>76</small></span>
+              <span><i>射速</i><b><u style="width:74%"></u></b><small>74</small></span>
+            </span>
+          </button>
+          <button type="button" class="airframe-card" data-airframe="arrow" role="radio" aria-checked="false">
+            <span class="airframe-card__top"><strong>箭式</strong><em>ARROW</em><span class="airframe-card__role">轻型截击机</span></span>
+            <span class="airframe-card__desc">鸭翼配大三角翼与单垂尾，转向灵敏、射速更快，机体更轻巧。</span>
+            <span class="airframe-card__stats">
+              <span><i>速度</i><b><u style="width:86%"></u></b><small>86</small></span>
+              <span><i>机动</i><b><u style="width:95%"></u></b><small>95</small></span>
+              <span><i>射速</i><b><u style="width:82%"></u></b><small>82</small></span>
+            </span>
+          </button>
+          <button type="button" class="airframe-card" data-airframe="titan" role="radio" aria-checked="false">
+            <span class="airframe-card__top"><strong>雷式</strong><em>TITAN</em><span class="airframe-card__role">重型炮艇机</span></span>
+            <span class="airframe-card__desc">宽翼双发重装制空机身，双发双垂尾，机炮循环最快，转向略沉但更耐弹。</span>
+            <span class="airframe-card__stats">
+              <span><i>速度</i><b><u style="width:68%"></u></b><small>68</small></span>
+              <span><i>机动</i><b><u style="width:60%"></u></b><small>60</small></span>
+              <span><i>射速</i><b><u style="width:92%"></u></b><small>92</small></span>
+            </span>
+          </button>
+        </div>
+
+        <div class="design-row">
+          <div class="design-row__label">涂装方案 <span id="liveryName">海隼蓝 AZURE</span></div>
+          <div class="livery-list" id="liveryList" role="radiogroup" aria-label="涂装选择"></div>
+        </div>
+
+        <div class="panel-divider"></div>
+
+        <div class="panel-head panel-head--tight">
+          <div>
+            <span class="panel-kicker">DIFFICULTY / 空域威胁</span>
+            <h2>选择难度</h2>
+          </div>
+          <span class="panel-note">敌机数量随难度变化</span>
+        </div>
+
+        <div class="diff-list" id="diffList" role="radiogroup" aria-label="难度选择">
+          <button type="button" class="diff-card" data-difficulty="easy" role="radio" aria-checked="false">
+            <span class="diff-card__top"><em>01</em><strong>简单</strong><small>ROOKIE</small></span>
+            <span class="diff-card__count"><b>4</b><i>架敌机</i></span>
+            <span class="diff-card__meta">同屏 2 架 · 火力稀疏</span>
+            <span class="diff-card__best" data-best="easy">最佳：暂无出航</span>
+          </button>
+          <button type="button" class="diff-card is-active" data-difficulty="medium" role="radio" aria-checked="true">
+            <span class="diff-card__top"><em>02</em><strong>中等</strong><small>VETERAN</small></span>
+            <span class="diff-card__count"><b>8</b><i>架敌机</i></span>
+            <span class="diff-card__meta">同屏 3 架 · 标准火力</span>
+            <span class="diff-card__best" data-best="medium">最佳：暂无出航</span>
+          </button>
+          <button type="button" class="diff-card" data-difficulty="complex" role="radio" aria-checked="false">
+            <span class="diff-card__top"><em>03</em><strong>复杂</strong><small>ACE</small></span>
+            <span class="diff-card__count"><b>12</b><i>架敌机</i></span>
+            <span class="diff-card__meta">同屏 4 架 · 密集火力</span>
+            <span class="diff-card__best" data-best="complex">最佳：暂无出航</span>
+          </button>
+        </div>
+
+        <button type="button" class="launch-btn" id="startBtn">
+          <span class="launch-btn__main"><span>开始出航</span><em>LAUNCH</em></span>
+          <kbd>Enter</kbd>
+        </button>
+        <div class="panel-foot" role="note" aria-label="操作说明">
+          <p class="panel-foot__row"><b>机库</b> <kbd>←</kbd><kbd>→</kbd>/<kbd>1</kbd><kbd>2</kbd><kbd>3</kbd> 难度 · <kbd>Q</kbd>/<kbd>E</kbd> 机体 · <kbd>C</kbd> 涂装 · <kbd>Enter</kbd> 出航</p>
+          <p class="panel-foot__row"><b>空战</b> 鼠标/<kbd>WASD</kbd>/方向键 瞄准转向 · <kbd>左键</kbd>/<kbd>空格</kbd> 开火 · <kbd>F</kbd> 一键寻敌 · <kbd>C</kbd> 眼镜蛇规避</p>
+          <p class="panel-foot__row"><b>全局</b> <kbd>P</kbd>/<kbd>Esc</kbd> 暂停 · <kbd>L</kbd> 航迹档案 · <kbd>N</kbd> 昼夜 · <kbd>M</kbd> 静音 · 点击即开启配乐</p>
+          <p class="panel-foot__row panel-foot__touch"><b>触屏</b> 拖动画面瞄准转向 · 右下角「开火 / 眼镜蛇」按钮 · 点击即开启配乐</p>
+        </div>
+      </aside>
+
+      <footer class="menu-foot">
+        <span>纯原生 3D 渲染 · 零依赖 · 离线双击即玩</span>
+        <span class="menu-foot__sep">·</span>
+        <a href="https://github.com/flyfox-game/plane" target="_blank" rel="noopener noreferrer">github.com/flyfox-game/plane</a>
+      </footer>
+    </main>
+
+    <!-- 暂停弹层 -->
+    <div id="screenPause" class="screen screen-modal" hidden>
+      <div class="modal-backdrop" data-close="pause"></div>
+      <section class="dialog dialog--pause" role="dialog" aria-modal="true" aria-labelledby="pauseTitle">
+        <span class="dialog-kicker">SORTIE PAUSED</span>
+        <h2 id="pauseTitle">任务暂停</h2>
+        <p class="dialog-desc">云上空域已冻结，配乐已压低。下方为操作说明，调整呼吸后继续迎战。</p>
+        <div class="pause-stats">
+          <div><span>机体分数</span><strong id="pauseScore">100</strong></div>
+          <div><span>命中</span><strong id="pauseHits">0</strong></div>
+          <div><span>击落</span><strong id="pauseKills">0</strong></div>
+          <div><span>剩余敌机</span><strong id="pauseEnemies">0</strong></div>
+        </div>
+        <div class="pause-guide" aria-label="操作说明">
+          <span><kbd>鼠标</kbd>/<kbd>WASD</kbd>/方向键 瞄准转向</span>
+          <span><kbd>左键</kbd>/<kbd>空格</kbd> 开火</span>
+          <span><kbd>F</kbd> 一键寻敌并瞄准</span>
+          <span><kbd>C</kbd> 眼镜蛇机动规避锁定</span>
+          <span><kbd>L</kbd> 航迹档案</span>
+          <span><kbd>N</kbd> 昼夜 · <kbd>M</kbd> 静音</span>
+          <span>跟随雷达方位引导接敌</span>
+          <span>触屏拖动瞄准 + 右下按钮</span>
+        </div>
+        <p class="over-keyhint" id="pauseKeyHint"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> 方向键切换按钮 · <kbd>Enter</kbd> 确认 · <kbd>P</kbd>/<kbd>Esc</kbd> 继续任务</p>
+        <div class="dialog-actions">
+          <button type="button" id="resumeBtn" class="btn btn--primary">继续任务 <kbd>P</kbd></button>
+          <button type="button" id="pauseRestartBtn" class="btn">重新出航</button>
+          <button type="button" id="pauseHistoryBtn" class="btn">航迹档案</button>
+          <button type="button" id="pauseMenuBtn" class="btn btn--ghost">返回机库</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- 结算弹层 -->
+    <div id="screenOver" class="screen screen-modal" hidden>
+      <div class="modal-backdrop modal-backdrop--over"></div>
+      <section class="dialog dialog--over" role="dialog" aria-modal="true" aria-labelledby="overTitle">
+        <div class="over-head">
+          <div class="over-head__main">
+            <span class="over-tag" id="overTag">MISSION COMPLETE</span>
+            <h2 id="overTitle">空域肃清</h2>
+            <p class="over-desc" id="overDesc"></p>
+          </div>
+          <div class="over-badges" id="overBadges"></div>
+        </div>
+        <div class="over-main">
+          <div class="over-score">
+            <span>最终分数 <em>HULL SCORE</em></span>
+            <strong id="overScore">100</strong>
+          </div>
+          <div class="over-metrics">
+            <div class="metric metric--hits"><span>命中次数</span><strong id="overHits">0</strong></div>
+            <div class="metric metric--kills"><span>击落敌机</span><strong id="overKills">0/0</strong></div>
+            <div class="metric"><span>战斗用时</span><strong id="overTime">0.0s</strong></div>
+            <div class="metric"><span>命中率</span><strong id="overAcc">0%</strong></div>
+            <div class="metric"><span>出航难度</span><strong id="overDiff">中等</strong></div>
+            <div class="metric"><span>座机设计</span><strong id="overDesign">隼式</strong></div>
+          </div>
+        </div>
+        <p class="over-note">命中与击落数量单独记录，不与分数值绑定；历史战绩已保存在本机。</p>
+        <p class="over-keyhint" id="overKeyHint"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd> 方向键切换底部按钮 · <kbd>Enter</kbd> 确认 · <kbd>R</kbd> 再战一局 · <kbd>Esc</kbd> 返回机库</p>
+        <div class="dialog-actions dialog-actions--over">
+          <button type="button" id="restartBtn" class="btn btn--primary">再战一局 <kbd>Enter</kbd></button>
+          <button type="button" id="shareRunBtn" class="btn btn--accent">分享战绩</button>
+          <button type="button" id="overHistoryBtn" class="btn">航迹档案 <kbd>L</kbd></button>
+          <button type="button" id="overMenuBtn" class="btn btn--ghost">返回机库 <kbd>Esc</kbd></button>
+        </div>
+      </section>
+    </div>
+
+    <!-- 航迹档案：历史统计与排行榜 -->
+    <div id="screenHistory" class="screen screen-modal" hidden>
+      <div class="modal-backdrop" data-close="history"></div>
+      <section class="dialog dialog--history" role="dialog" aria-modal="true" aria-labelledby="historyTitle">
+        <header class="modal-head">
+          <div>
+            <span class="dialog-kicker">FLIGHT LOG · 本地存储</span>
+            <h2 id="historyTitle">航迹档案</h2>
+          </div>
+          <button type="button" class="icon-close" id="historyCloseBtn" aria-label="关闭航迹档案">✕ <kbd>Esc</kbd></button>
+        </header>
+        <div class="history-summary" id="historySummary"></div>
+        <div class="history-body">
+          <section class="history-board">
+            <h3>本地排行榜 <span>TOP 5 · 按击落 / 命中 / 分数排序</span></h3>
+            <ol id="historyBoard" class="board-list"></ol>
+          </section>
+          <section class="history-list-wrap">
+            <h3>最近出航 <span id="historyCountLabel">0 条</span></h3>
+            <div id="historyList" class="history-list"></div>
+          </section>
+        </div>
+        <footer class="modal-foot">
+          <button type="button" id="shareCareerBtn" class="btn btn--accent">分享生涯战绩</button>
+          <button type="button" id="historyClearBtn" class="btn btn--danger-ghost">清空记录</button>
+          <span class="modal-foot__spacer"></span>
+          <button type="button" id="historyDoneBtn" class="btn btn--primary">关闭</button>
+        </footer>
+      </section>
+    </div>
+
+    <!-- 分享弹层 -->
+    <div id="screenShare" class="screen screen-modal" hidden>
+      <div class="modal-backdrop" data-close="share"></div>
+      <section class="dialog dialog--share" role="dialog" aria-modal="true" aria-labelledby="shareTitle">
+        <header class="modal-head">
+          <div>
+            <span class="dialog-kicker">SHARE YOUR SORTIE</span>
+            <h2 id="shareTitle">分享战绩</h2>
+          </div>
+          <button type="button" class="icon-close" id="shareCloseBtn" aria-label="关闭分享弹层">✕ <kbd>Esc</kbd></button>
+        </header>
+        <div class="share-grid">
+          <div class="share-preview">
+            <canvas id="shareCanvas" width="1080" height="1440" role="img" aria-label="战绩海报预览"></canvas>
+          </div>
+          <div class="share-side">
+            <div class="share-scope" role="tablist" aria-label="分享范围">
+              <button type="button" id="shareScopeRun" class="scope-btn is-active" role="tab" aria-selected="true">本局战报</button>
+              <button type="button" id="shareScopeCareer" class="scope-btn" role="tab" aria-selected="false">生涯档案</button>
+            </div>
+            <p class="share-desc" id="shareDesc">已生成本局战报海报，可保存图片或复制文案分享给好友。</p>
+            <pre class="share-text" id="shareText" tabindex="0" aria-label="分享文案"></pre>
+            <div class="share-actions">
+              <button type="button" id="shareSaveBtn" class="btn btn--primary">保存海报图片</button>
+              <button type="button" id="shareCopyBtn" class="btn">复制战绩文案</button>
+              <button type="button" id="shareNativeBtn" class="btn" hidden>系统分享</button>
+            </div>
+            <p class="share-note">海报在本机实时绘制，不会上传任何数据；链接指向项目仓库 <span>github.com/flyfox-game/plane</span>。</p>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <!-- 操作说明弹窗 -->
+    <div id="screenHelp" class="screen screen-modal" hidden>
+      <div class="modal-backdrop" data-close="help"></div>
+      <section class="dialog dialog--help" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+        <header class="modal-head">
+          <div>
+            <span class="dialog-kicker">FLIGHT MANUAL · 操作说明</span>
+            <h2 id="helpTitle">操作说明</h2>
+          </div>
+          <button type="button" class="icon-close" id="helpCloseBtn" aria-label="关闭操作说明">✕ <kbd>Esc</kbd></button>
+        </header>
+        <div class="help-grid">
+          <section class="help-card">
+            <h3><span>01</span>机库选择 <em>HANGAR</em></h3>
+            <ul>
+              <li><span class="help-keys"><kbd>←</kbd><kbd>→</kbd>/<kbd>1</kbd><kbd>2</kbd><kbd>3</kbd></span><span>切换难度：简单 4 架 / 中等 8 架 / 复杂 12 架敌机</span></li>
+              <li><span class="help-keys"><kbd>Q</kbd>/<kbd>E</kbd></span><span>切换机体：隼式 / 箭式 / 雷式</span></li>
+              <li><span class="help-keys"><kbd>C</kbd></span><span>循环切换涂装方案</span></li>
+              <li><span class="help-keys"><kbd>Enter</kbd></span><span>开始出航</span></li>
+            </ul>
+          </section>
+          <section class="help-card">
+            <h3><span>02</span>空战操作 <em>DOGFIGHT</em></h3>
+            <ul>
+              <li><span class="help-keys"><kbd>鼠标</kbd>/<kbd>WASD</kbd>/<kbd>方向键</kbd></span><span>瞄准转向：准星越偏离屏幕中心，转向越快；准星靠近敌机自动锁定并显示提前量 <b>◆</b></span></li>
+              <li><span class="help-keys"><kbd>左键</kbd>/<kbd>空格</kbd></span><span>按住从机头炮口连续开火</span></li>
+              <li><span class="help-keys"><kbd>F</kbd></span><span>一键寻敌：自动寻找并转动炮头指向敌机，不会自动开火；再按一次或转向即可切回手动</span></li>
+              <li><span class="help-keys"><kbd>C</kbd></span><span>眼镜蛇机动：急剧上仰减速，中断敌方炮火锁定并清除在途炮弹，冷却 5 秒</span></li>
+              <li><span class="help-keys"><kbd>触屏</kbd></span><span>拖动画面瞄准转向，右下角「开火 / 眼镜蛇」按钮</span></li>
+            </ul>
+          </section>
+          <section class="help-card">
+            <h3><span>03</span>全局按键 <em>SYSTEM</em></h3>
+            <ul>
+              <li><span class="help-keys"><kbd>P</kbd>/<kbd>Esc</kbd></span><span>暂停 / 继续任务</span></li>
+              <li><span class="help-keys"><kbd>L</kbd></span><span>打开航迹档案：历史统计与战绩分享</span></li>
+              <li><span class="help-keys"><kbd>N</kbd></span><span>切换白昼 / 黑夜模式</span></li>
+              <li><span class="help-keys"><kbd>M</kbd></span><span>全部声音静音 / 恢复</span></li>
+              <li><span class="help-keys"><kbd>H</kbd></span><span>打开 / 关闭本操作说明</span></li>
+            </ul>
+          </section>
+          <section class="help-card">
+            <h3><span>04</span>规则与引导 <em>RULES</em></h3>
+            <ul>
+              <li><span class="help-tag">分数</span><span>机体分数默认 100；命中飞行员、座舱或燃油系统立即结束；其他部位每次 −50，归零结束</span></li>
+              <li><span class="help-tag">战绩</span><span>命中与击落单独记录，不与分数值绑定</span></li>
+              <li><span class="help-tag">雷达</span><span>探测雷达显示敌机方位、距离与转向建议，跟随引导接敌</span></li>
+              <li><span class="help-tag">弹层</span><span>暂停 / 结算弹层用方向键切换按钮、Enter 确认；结算时 R 再战一局、Esc 返回机库</span></li>
+            </ul>
+          </section>
+        </div>
+        <div class="dialog-actions dialog-actions--help">
+          <span class="help-foot-hint"><kbd>H</kbd> / <kbd>Esc</kbd> 随时关闭</span>
+          <button type="button" id="helpDoneBtn" class="btn btn--primary">知道了 <kbd>Esc</kbd></button>
+        </div>
+      </section>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <button type="button" id="audioHint" class="audio-hint" aria-label="开启背景音乐与音效">
+      <span class="audio-hint__bars" aria-hidden="true"><i></i><i></i><i></i></span>
+      点击任意处开启背景音乐
+    </button>
+  </div>
+
+  <noscript><div class="noscript">本游戏需要启用 JavaScript 才能运行。请使用支持 Canvas 2D 与 Web Audio 的现代浏览器直接打开 index.html。</div></noscript>
+  <script src="game.js"></script>
+</body>
+</html>
